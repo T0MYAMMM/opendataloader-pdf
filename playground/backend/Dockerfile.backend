@@ -1,0 +1,39 @@
+# ---------------------------------------------------------------------------
+# Backend image: FastAPI + the opendataloader-pdf engine.
+#
+# The engine is a Java CLI wrapped by the Python package, so the image needs a
+# JRE. The package ships the JAR inside the wheel; no extra system PDF tooling
+# (poppler/tesseract) is required for the native pipeline. OCR-heavy *hybrid*
+# backends are opt-in and run as a separate service, so they are intentionally
+# left out of this image to keep it lean.
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS base
+
+# --- System dependencies: a headless JRE for the engine. ---
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        default-jre-headless \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    JAVA_TOOL_OPTIONS="-Djava.awt.headless=true"
+
+WORKDIR /app
+
+# --- Python dependencies (cached layer). ---
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# --- Application code. ---
+COPY app ./app
+
+EXPOSE 8000
+
+# A generous keep-alive/timeout so very large PDFs don't get cut off mid-stream.
+CMD ["uvicorn", "app.main:app", \
+     "--host", "0.0.0.0", \
+     "--port", "8000", \
+     "--timeout-keep-alive", "120", \
+     "--workers", "1"]

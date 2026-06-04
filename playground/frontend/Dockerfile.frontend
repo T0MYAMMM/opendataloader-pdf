@@ -1,0 +1,33 @@
+# ---------------------------------------------------------------------------
+# Frontend image: the Reflex (pure-Python) web app.
+#
+# Reflex compiles a Next.js frontend on first boot; we run `reflex export` /
+# `reflex init` at build time so the container starts fast. Node is provided by
+# Reflex's bundled bun runtime, but we install nodejs to keep the build robust.
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        curl unzip nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+# Pre-download Reflex's frontend toolchain and compile so first request is fast.
+RUN reflex init --loglevel info || true
+
+# Reflex serves the frontend (3000) and its own event backend (8001).
+EXPOSE 3000 8001
+
+CMD ["reflex", "run", "--env", "prod", \
+     "--frontend-port", "3000", \
+     "--backend-port", "8001"]

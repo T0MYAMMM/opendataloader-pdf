@@ -1,0 +1,61 @@
+# Orchestrates the OpenDataLoader-PDF Testing Playground:
+#   - backend  : FastAPI + the Java PDF engine (port 8000)
+#   - frontend : Reflex UI (frontend 3000, Reflex event backend 8001)
+#
+# Start everything:  docker compose up --build
+# Then open:         http://localhost:3000
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.backend
+    image: odl-playground-backend
+    container_name: odl-playground-backend
+    ports:
+      - "8000:8000"
+    environment:
+      # Upload + safety limits (see backend/app/config.py).
+      PLAYGROUND_MAX_UPLOAD_BYTES: "104857600" # 100 MB
+      PLAYGROUND_EXTRACTION_TIMEOUT_SECONDS: "300"
+      PLAYGROUND_WORKER_THREADS: "4"
+      PLAYGROUND_LOG_LEVEL: "INFO"
+      PLAYGROUND_CORS_ORIGINS: '["http://localhost:3000","http://localhost:8001"]'
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - playground
+    # Per-request temp files are cleaned automatically; an in-memory tmpfs keeps
+    # uploads off disk and bounds their footprint.
+    tmpfs:
+      - /tmp:size=512m
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.frontend
+    image: odl-playground-frontend
+    container_name: odl-playground-frontend
+    ports:
+      - "3000:3000" # Reflex frontend (web UI)
+      - "8001:8001" # Reflex event backend (browser <-> state websocket)
+    environment:
+      # Server-side: how the Reflex state reaches FastAPI (container network).
+      PLAYGROUND_BACKEND_URL: "http://backend:8000"
+      # Browser-side: how the browser reaches the Reflex event backend.
+      REFLEX_API_URL: "http://localhost:8001"
+      REFLEX_FRONTEND_PORT: "3000"
+      REFLEX_BACKEND_PORT: "8001"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - playground
+
+networks:
+  playground:
+    driver: bridge

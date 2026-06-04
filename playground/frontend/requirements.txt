@@ -1,0 +1,3 @@
+# Frontend (Reflex) dependencies for the OpenDataLoader-PDF Playground.
+reflex>=0.9.0,<0.10.0
+httpx>=0.27.0
